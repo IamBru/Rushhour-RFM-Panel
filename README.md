@@ -361,7 +361,10 @@ card's lower corner to resize. Group frames move enclosed cards. Erase removes
 arrows, strokes and pins. Use Ctrl/Cmd+C, V, Z and Shift+Z or toolbar buttons.
 Draft edits autosave after 1.1 seconds. Publish makes the saved layout and title
 visible to members. If another admin saved first, save a separate copy or reload.
-Members can pan, zoom, search, click the minimap and open a card for details.
+Members can pan, zoom, search and read cards directly on the canvas.
+Groups have only a title and color. Copying a group includes fully enclosed
+cards, attached drawings and internal connections. Delete removes the selected
+object. Deleting a group removes its frame and leaves the contents in place.
 
 Only the active Whiteboard tab checks board revisions. The selected document
 loads when its version changes. Images are WebP, cached in memory and held

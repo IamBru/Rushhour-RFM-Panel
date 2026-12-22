@@ -128,12 +128,6 @@ window.Whiteboard=(()=>{
      hint('Click to place - Esc to cancel');
     },fresh?'Choose position':'Save card');
   }
-  function preview(i){
-   const overlay=items().filter(t=>t.anchor===i.id).map(t=>`<polyline transform="translate(${t.x-i.x} ${t.y-i.y-40})" points="${esc(t.points)}" stroke="${color(t.color)}" stroke-width="${+t.width}" fill="none"/>`).join('');
-   const photo=i.image?`<div style="position:relative"><img style="display:block" alt="Reference" src="${esc(s.images.get(i.image)||'')}"><svg style="position:absolute;inset:0;width:100%;height:100%" preserveAspectRatio="none" viewBox="0 0 ${+i.w} ${i.h-40}">${overlay}</svg>${(i.pins||[]).map((p,n)=>`<span class="wb-badge" style="left:${+p.x}%;top:${+p.y}%">${n+1}</span>`).join('')}</div>`:'';
-
-   popup(i.title||i.kind,`${photo}<div class="wb-text">${esc(i.body)}</div>${(i.pins||[]).map((p,n)=>`<p>${n+1}. ${esc(p.text)}</p>`).join('')}`);
-  }
   async function image(key){
    if(s.images.has(key))return s.images.get(key);
    const data=local?state.data.boardImages[key]:await rpc('get_board_image',{p_room:room,p_image:key});
@@ -241,7 +235,7 @@ window.Whiteboard=(()=>{
    const text=bodyText(i);
    return `<article data-id="${esc(i.id)}" style="${style}" class="${i.image?'with-photo ':''}${selected===i.id?'selected ':''}${drawing?'stroke':group?'frame':'card'}">
     ${drawing?`<svg width="100%" height="100%" viewBox="0 0 ${+i.w} ${+i.h}"><polyline points="${esc(i.points)}" stroke="${color(i.color)}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${+i.width}"/></svg>`:
-     `<b>${esc(i.title||i.kind)}</b>${i.image?`<div class="wb-photo"><img draggable="false" alt="Reference" data-image="${esc(i.image)}">${(i.pins||[]).map((p,n)=>`<button data-pin="${n}" title="${esc(p.text)}" style="left:${+p.x}%;top:${+p.y}%">${n+1}</button>`).join('')}</div>`:''}<div class="wb-text" data-body>${text}</div>
+     `<b>${esc(i.title||i.kind)}</b>${i.image?`<div class="wb-photo"><img draggable="false" alt="Reference" data-image="${esc(i.image)}">${(i.pins||[]).map((p,n)=>`<button data-pin="${n}" title="${esc(p.text)}" style="left:${+p.x}%;top:${+p.y}%">${n+1}</button>`).join('')}</div>`:''}${group?'':`<div class="wb-text" data-body>${text}</div>`}
      ${admin?'<i class="wb-size"></i>':''}`}</article>`;
   }
   const pointer=q('.wb-pointer');
@@ -321,7 +315,7 @@ window.Whiteboard=(()=>{
     (placing?button('Cancel','Cancel placement'):'')+
     (size?`<div class="wb-options">${tool==='Erase'?'':colors.map(c=>button(c,`<i style="background:${c}"></i>`,'Color '+c)).join('')}
       <label>${tool==='Erase'?'Radius':'Width'} <input type="range" min="1" max="${tool==='Erase'?100:tool==='Pen'?40:12}" value="${size}"><span>${size} px</span></label></div>`:'')+
-    (i&&tool==='Select'?group([...(!['Arrow','Pen'].includes(i.kind)?['View','Edit']:[]),...(i.kind!=='Arrow'?['Copy']:[]),'Delete']):'');
+    (i&&tool==='Select'?group([...(!['Arrow','Pen'].includes(i.kind)?['Edit']:[]),...(i.kind!=='Arrow'?['Copy']:[]),'Delete']):'');
    cursor();
    for(const el of toolbar.querySelectorAll('button'))el.classList.toggle('chosen',[tool,ink,snap?'Snap':''].includes(el.dataset.w));
   }
@@ -333,12 +327,45 @@ window.Whiteboard=(()=>{
    transform();
   }
   function remove(key){edit(()=>{doc.items=items().filter(i=>![i.id,i.from,i.to,i.anchor].includes(key));selected=null})}
+  // Use the same containment rule for a group drag and a group copy.
+  function contents(frame){
+   const children=boxes().filter(t=>t.id!==frame.id&&t.x>=frame.x&&t.y>=frame.y&&
+    t.x+t.w<=frame.x+frame.w&&t.y+t.h<=frame.y+frame.h);
+   const ids=new Set(children.map(t=>t.id));
+   return boxes().filter(t=>ids.has(t.id)||ids.has(t.anchor));
+  }
+  function copyCard(i){
+   const children=i.kind==='Group'?contents(i):items().filter(t=>t.anchor===i.id);
+   const ids=new Set([i.id,...children.map(t=>t.id)]);
+   const links=items().filter(t=>t.kind==='Arrow'&&ids.has(t.from)&&ids.has(t.to));
+   clipboard={board:id,rows:clone([i,...children,...links]),count:0};
+  }
   function duplicate(){
-   if(!clipboard)return;
-   const i=clone(clipboard);delete i.anchor;i.id=uid();i.x+=32;i.y+=32;clipboard=i;selected=i.id;edit(()=>doc.items.push(i));
+   if(!clipboard||!admin||!doc||placing||gesture)return;
+   const rows=clone(clipboard.rows),first=rows[0],group=first.kind==='Group';
+   const ids=new Map(rows.map(t=>[t.id,uid()]));
+   const n=++clipboard.count;
+   let dx=32*n,dy=dx;
+   if(group){
+    // Keep the copy clear of existing cards so dragging it cannot pick up originals.
+    dx=clipboard.board===id?(first.w+32)*n:0;dy=0;
+    for(const box of boxes().sort((a,b)=>a.x-b.x)){
+     if(box.y+box.h<=first.y||box.y>=first.y+first.h)continue;
+     if(box.x<first.x+dx+first.w&&box.x+box.w>first.x+dx)dx=box.x+box.w+32-first.x;
+    }
+   }
+   for(const t of rows){
+    t.id=ids.get(t.id);
+    if(t.kind==='Arrow'){t.from=ids.get(t.from);t.to=ids.get(t.to)}
+    else{t.x+=dx;t.y+=dy}
+    if(t.anchor){if(ids.has(t.anchor))t.anchor=ids.get(t.anchor);else delete t.anchor}
+   }
+   selected=first.id;tool='Select';source=null;
+   if(group){x=(view.clientWidth-first.w*zoom)/2-first.x*zoom;y=(view.clientHeight-first.h*zoom)/2-first.y*zoom}
+   edit(()=>doc.items.push(...rows));
   }
   function find(){
-   const a=boxes().filter(i=>[i.title,i.body,...(i.pins||[]).map(p=>p.text)].join(' ').toLowerCase().includes(query));
+   const a=boxes().filter(i=>[i.title,i.kind==='Group'?'':i.body,...(i.pins||[]).map(p=>p.text)].join(' ').toLowerCase().includes(query));
    if(!a.length)return hint('No matches');
    const i=a[match++%a.length];selected=i.id;zoom=1;x=view.clientWidth/2-i.x-i.w/2;y=view.clientHeight/2-i.y-i.h/2;paint();hint(a.length+' matches');
   }
@@ -363,11 +390,10 @@ window.Whiteboard=(()=>{
    if(a==='copyboard')return save(false,true);
    if(a==='save'||a==='publish')return save(a==='publish');
    if(a==='rename')return titleForm(false);
-   if(a==='Copy'&&i){clipboard=clone(i);return hint('Copied')}
+   if(a==='Copy'&&i){copyCard(i);view.focus();return hint('Copied')}
    if(a==='Paste')return duplicate();
    if(a==='Image')return q('input[type=file]').click();
    if(['Note','List','Group'].includes(a))return editCard({kind:a,title:a,...(a==='Group'?{w:480,h:352}:{})},true);
-   if(a==='View'&&i)return preview(i);
    if(a==='Delete'&&i)return remove(i.id);
    if(a==='Edit'&&i&&!['Pen','Arrow'].includes(i.kind))return editCard(i);
    if(a==='Undo'||a==='Redo'){
@@ -399,8 +425,7 @@ window.Whiteboard=(()=>{
    }
    if(admin&&tool==='Select'&&e.button===0&&i){
     const body=e.target.closest('[data-body]');
-    if(body){if(editing!==body){e.preventDefault();inlineEdit(i,body)}return}
-    if(e.target.closest('.wb-photo')){view.focus();preview(i);return}
+    if(body&&i.kind!=='Group'){if(editing!==body){e.preventDefault();inlineEdit(i,body)}return}
    }
    view.focus();
    let mode='pan';
@@ -462,7 +487,7 @@ window.Whiteboard=(()=>{
      for(const part of items().filter(t=>t.anchor===i.id)){part.x+=nx-i.x;part.y+=ny-i.y}
     }
     if(i.kind==='Group'){
-     g.inside??=boxes().filter(t=>t!==i&&t.x>=o.x&&t.y>=o.y&&t.x+t.w<=o.x+o.w&&t.y+t.h<=o.y+o.h);
+     g.inside??=contents(o);
      for(const child of g.inside){child.x+=nx-i.x;child.y+=ny-i.y}
     }
     i.x=nx;i.y=ny;
@@ -484,29 +509,43 @@ window.Whiteboard=(()=>{
    if(!g.moved&&tool!=='Pan'){
     const again=selected===i?.id;
     selected=i?.id;paint();
-    if(i&&!['Arrow','Pen'].includes(i.kind)&&(!admin||tool==='Select'&&again))admin?editCard(i):preview(i);
+    if(admin&&tool==='Select'&&again&&i&&!['Arrow','Pen'].includes(i.kind))editCard(i);
    }
   };
   view.ondblclick=e=>{const i=get(e.target.closest('[data-id]')?.dataset.id);if(admin&&i&&e.target.closest('b')&&tool==='Select'&&!dialog.open&&!['Arrow','Pen'].includes(i.kind))editCard(i)};
-  view.onwheel=e=>{if(e.target.closest('textarea'))return;e.preventDefault();scale(e.deltaY>0?.9:1/.9)};
+  view.onwheel=e=>{const body=e.target.closest('[data-body]');
+   if(e.target.closest('textarea')||body&&body.scrollHeight>body.clientHeight)return;e.preventDefault();scale(e.deltaY>0?.9:1/.9)};
   view.ondragover=e=>e.preventDefault();
   view.ondrop=e=>{e.preventDefault();e.stopPropagation();if(admin&&doc&&!placing)upload(e.dataTransfer.files[0],point(e)).catch(fail)};
   root.onkeydown=e=>{
    if(e.key==='Escape'&&!dialog.open){if(placing)return action('Cancel');root.classList.remove('wide')}
    if(!admin||!doc||gesture||placing||dialog.open||e.target.matches('input,textarea'))return;
    const k=e.key.toLowerCase(),i=get(selected);
-   if(k==='delete'&&i)return remove(i.id);
+
    if(!e.ctrlKey&&!e.metaKey)return;
-   if(k==='c'&&i&&i.kind!=='Arrow'){clipboard=clone(i);e.preventDefault()}
+   if(k==='c'&&i&&i.kind!=='Arrow')copyCard(i)
    if(k==='z'||k==='y'){e.preventDefault();action(k==='y'||e.shiftKey?'Redo':'Undo').catch(fail)}
   };
+  s.deleteSelection=e=>{
+   if(!admin||!doc||editing||gesture||placing||loading||dialog.open||e.repeat||e.defaultPrevented||
+    e.target.closest?.('input,textarea,select,[contenteditable]')||document.querySelector('#modal-root .modal'))return;
+   if(get(selected)){e.preventDefault();remove(selected)}
+  };
+  root.oncopy=e=>{
+   if(admin&&clipboard&&get(selected)&&!editing&&!dialog.open&&!e.target.matches('input,textarea')){
+    e.preventDefault();e.clipboardData?.setData('text/plain',clipboard.rows[0].title||clipboard.rows[0].kind);
+   }
+  };
   s.paste=e=>{
-   if(!admin||!doc||dialog.open||e.target.matches('input,textarea')||document.querySelector('#modal-root .modal'))return;
+   if(!admin||!doc||gesture||placing||dialog.open||e.target.matches('input,textarea')||document.querySelector('#modal-root .modal'))return;
    const file=e.clipboardData.files[0];
    if(file)upload(file).catch(fail);else duplicate();
   };
   sidebar();tools();return s;
  }
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Delete'&&state.section==='whiteboard'&&session?.scope===tabCacheScope())session.deleteSelection(e);
+ });
  document.addEventListener('paste',e=>{if(state.section==='whiteboard'&&session?.scope===tabCacheScope())session.paste(e)});
  window.addEventListener('beforeunload',e=>{if(session?.dirty){e.preventDefault();e.returnValue=''}});
  return {mount,reset,flush:()=>session?.save(),index:()=>session?.index,
