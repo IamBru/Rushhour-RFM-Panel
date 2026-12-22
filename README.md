@@ -348,3 +348,30 @@ Live SQL authorization checks and desktop/mobile visual checks remain pending.
 Before release, verify the new RPCs reject non-members/revoked members even with
 matching revisions. In two visible windows on the same section, automatic reads
 should appear mainly in one Network panel, while both UIs receive updates.
+
+## Whiteboard (migration 016)
+
+Run supabase/migrations/202612210016_whiteboards.sql once in the existing project's
+SQL Editor after 015, before publishing index.html, whiteboard.js and whiteboard.css
+together. No bucket, keys, installation or seed content required.
+
+Admins can create a blank board, add notes and lists (one entry per line),
+drop or paste images, draw, and connect two cards with Arrow. Drag a selected
+card's lower corner to resize. Group frames move enclosed cards. Erase removes
+arrows, strokes and pins. Use Ctrl/Cmd+C, V, Z and Shift+Z or toolbar buttons.
+Draft edits autosave after 1.1 seconds. Publish makes the saved layout and title
+visible to members. If another admin saved first, save a separate copy or reload.
+Members can pan, zoom, search, click the minimap and open a card for details.
+
+Only the active Whiteboard tab checks board revisions. The selected document
+loads when its version changes. Images are WebP, cached in memory and held
+separately in the protected public schema covered by owner backups. Budget
+limits are 30 boards, 200 KB JSON per document and 10 MB of encoded images
+per room (240 KB per image). Old image references can survive in published
+copies or undo history. Removing a card does not reclaim image space. A full
+image budget could add up to roughly 300 MB of raw image payload across 30
+daily backups before dump compression. Monitor usage before raising limits.
+
+Verify in the live project with admin/member accounts that drafts and their
+images stay private, published changes appear, revoked users cannot fetch
+boards and members cannot write. Test touch and desktop layouts after rollout.

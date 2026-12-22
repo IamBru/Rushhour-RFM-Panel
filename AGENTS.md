@@ -134,3 +134,5 @@ the plan, delete production data/history, or weaken recovery/security to save qu
 - Quantity synchronization must not resend unchanged catalog/storage pictures or logo data. Compare authorized collection revisions and replace changed collections (including empty ones), preserving Blueprint variants, same-room cache scope, and permission-change invalidation.
 
 - Prices and Ranks use authorized conditional snapshots (migration 015). Cached responses never skip the backend membership check. Identical-session visible browser tabs on the same section coordinate polling in memory using Web Locks and BroadcastChannel; fall back to independent polling when unavailable or stalled. Own mutations always save and refresh directly. Activity retains independent paging. Keep the connection indicator red on failed sync/offline and green only after successful sync.
+
+- Whiteboard sits between Storage and Item Prices. Start empty. Only admins may write drafts, upload images and publish. Members may read only published boards and associated images. Keep draft and published versions separate, reject conflicting edits, and avoid loading board data on other tabs.

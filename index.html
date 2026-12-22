@@ -155,9 +155,11 @@
     .rank-card .rank-person{font-family:"Saira",sans-serif;font-style:normal;font-size:12px;font-weight:500;text-transform:none;margin-top:8px;color:var(--accent2);overflow-wrap:anywhere}
     .rank-person small{display:block;color:var(--muted);font-size:11px}
   </style>
+<link rel="stylesheet" href="./whiteboard.css">
 </head>
 <body><main id="app" class="shell"></main><div id="modal-root"></div><div id="toast-root"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="./whiteboard.js"></script>
 <script>
 // To publish a shared app, put your Supabase URL and *publishable/anon* key here.
 // Never use a Supabase service_role or secret API key in this page.
@@ -277,6 +279,7 @@ function renderContent(){
  const app=$('#app');const d=state.data;
  if(state.mode==='cloud' && !state.roomId){app.innerHTML=renderHeader(false)+renderGroupGate()+renderFooter();return}
  if(state.mode==='local' && location.hostname.endsWith('.github.io')){app.innerHTML=renderHeader(false)+`<div class="group-panel join-only"><h2>Connecting to RFM…</h2><p class="help">Your shared panel is loading. If this message stays visible, refresh the page or contact an admin.</p></div>`+renderFooter();return}
+ if(state.section==='whiteboard'){app.innerHTML=renderHeader(true)+renderSections();Whiteboard.mount(app);return}
  if(state.section==='activity'){if(!isAdmin())state.section='storage';else{app.innerHTML=renderHeader(true)+renderSections()+'<div class="board-head"><h2 class="title">Activity Logs</h2><button class="btn soft" data-action="export-log">Export log CSV</button></div>'+renderActivity()+renderFooter();return}}
  if(state.section==='ranks'){app.innerHTML=renderHeader(true)+renderSections()+renderRanks()+renderFooter();return}
  if(state.section==='prices'){app.innerHTML=renderHeader(true)+renderSections()+renderPrices()+renderFooter();return}
@@ -304,7 +307,7 @@ function renderContent(){
    <section class="storage-content">${renderStorageGroups()}</section>
  </div>${renderFooter()}`;
 }
-function renderSections(){return `<nav class="tabs panel-tabs" aria-label="Panel sections"><button class="tab ${state.section==='storage'?'active':''}" data-action="section" data-section="storage">Storage</button><button class="tab ${state.section==='prices'?'active':''}" data-action="section" data-section="prices">Item Prices</button><button class="tab ${state.section==='ranks'?'active':''}" data-action="section" data-section="ranks">Ranks</button>${isAdmin()?`<button class="tab ${state.section==='activity'?'active':''}" data-action="section" data-section="activity">Activity Logs</button>`:''}</nav>`}
+function renderSections(){return `<nav class="tabs panel-tabs" aria-label="Panel sections"><button class="tab ${state.section==='storage'?'active':''}" data-action="section" data-section="storage">Storage</button><button class="tab ${state.section==='whiteboard'?'active':''}" data-action="section" data-section="whiteboard">Whiteboard</button><button class="tab ${state.section==='prices'?'active':''}" data-action="section" data-section="prices">Item Prices</button><button class="tab ${state.section==='ranks'?'active':''}" data-action="section" data-section="ranks">Ranks</button>${isAdmin()?`<button class="tab ${state.section==='activity'?'active':''}" data-action="section" data-section="activity">Activity Logs</button>`:''}</nav>`}
 function defaultRanks(){return [
  ['boss','Boss','Don / Godfather'],['underboss','Underboss',''],['consigliere','Consigliere',''],['crew_chief','Crew Chief',''],['caporegime','Caporegime','Capo'],['lieutenant','Lieutenant','Tenente'],['soldier','Soldier','Soldato'],['associate','Associate',''],['prospect','Prospect','Recruit']
  ].map(([key,name,subtitle],i)=>({key,name,subtitle,position:i+1,version:1,promotions:key==='lieutenant'?['Coordinator','Family Representative','Advisor','Treasurer']:key==='soldier'?['Hustler','Enforcer','Fixer','Recruiter','Loyalist','Veteran']:[]}))}
@@ -803,7 +806,7 @@ async function connectCloud(url,key){if(!window.supabase)throw Error('Cloud libr
  state.authUserId=session?.user?.id||null;
  state.authSubscription=client.auth.onAuthStateChange((_event,next)=>{
   const user=next?.user?.id||null;
-  if(user!==state.authUserId){state.authUserId=user;stopSharedSync();sectionSnapshots.clear();invalidateTabCache();syncHealth(false);}
+  if(user!==state.authUserId){state.authUserId=user;window.Whiteboard?.reset();stopSharedSync();sectionSnapshots.clear();invalidateTabCache();syncHealth(false);}
  }).data.subscription;
  state.client=client;state.mode='cloud';state.roomId=localStorage.getItem('rfm_room_id')||null;
  // A cached room ID is only a hint. The server always checks current membership.
@@ -869,7 +872,8 @@ function configureSharedSync(){
     tabReadCache.set(peer.section,{scope:peer.scope,time:message.at});
    }
    peer.received=Date.now();state.lastSync=message.at;syncHealth(message.ok);
-   renderAfterSync(true);
+   if(state.section==='whiteboard')Whiteboard.refresh(message.boards).catch(()=>syncHealth(false));
+   else renderAfterSync(true);
   };
   navigator.locks.request(key,{signal:peer.controller.signal},async()=>{
    if(sharedSync!==peer)return;
@@ -891,9 +895,10 @@ function publishSharedSync(){
  if(!peer||peer.scope!==tabCacheScope()||peer.section!==state.section)return;
  const {logs,...data}=state.data;
  sendSharedMessage({type:'sync',at:state.lastSync,data,revision:snapshotRevision,
-  board:state.connectionError?null:sectionSnapshots.get(state.section)||null,ok:!state.connectionError});
+  boards:peer.section==='whiteboard'?Whiteboard.index():null,board:state.connectionError?null:sectionSnapshots.get(state.section)||null,ok:!state.connectionError});
 }
 function clearRevokedAccess(){
+ window.Whiteboard?.reset();
  stopSharedSync();invalidateTabCache();sectionSnapshots.clear();
  state.roomId=null;snapshotRoom=null;snapshotRevision=null;state.data=null;state.rankBoard=null;state.priceBoard=null;
  syncHealth(false);localStorage.removeItem('rfm_room_id');state.section='storage';closeModal();render();toast('Your RFM access has been revoked.',true);
@@ -946,10 +951,11 @@ async function refreshCloudData(silent){
   if(!isAdmin()&&state.section==='activity')state.section='storage';
   if(state.section==='activity')await refreshActivity();
   let sectionOK=true;
+  if(state.section==='whiteboard'){try{await Whiteboard.refresh()}catch{sectionOK=false}}
   if(state.section==='ranks'){try{await loadRanks()}catch{sectionOK=false}}
   if(state.section==='prices'){try{await loadPrices()}catch{sectionOK=false}}
   state.lastSync=Date.now();syncHealth(sectionOK);publishSharedSync();
-  renderAfterSync(silent);
+  if(state.section!=='whiteboard')renderAfterSync(silent);
  }catch(e){
   if(room!==state.roomId||client!==state.client||user!==state.authUserId)return;
   syncHealth(false);
@@ -983,7 +989,7 @@ function bind(){
  const pressedBackdrop=backdropPress;backdropPress=null;
  const el=e.target.closest('[data-action]');if(!el)return;const a=el.dataset.action;
  try{
- if(a==='section'){if(!['storage','prices','ranks','activity'].includes(el.dataset.section))return;if(el.dataset.section==='activity'&&!isAdmin())throw Error('Admin only');state.section=el.dataset.section;configureSharedSync();if(state.section==='activity'&&state.mode==='cloud'){await refreshActivity(true)}if(state.section==='ranks'){try{await loadRanks(true)}catch{}}if(state.section==='prices'){try{await loadPrices(true)}catch{}}render();return}
+ if(a==='section'){if(!['storage','whiteboard','prices','ranks','activity'].includes(el.dataset.section))return;if(state.section==='whiteboard')await Whiteboard.flush();if(el.dataset.section==='activity'&&!isAdmin())throw Error('Admin only');state.section=el.dataset.section;configureSharedSync();if(state.section==='activity'&&state.mode==='cloud'){await refreshActivity(true)}if(state.section==='ranks'){try{await loadRanks(true)}catch{}}if(state.section==='prices'){try{await loadPrices(true)}catch{}}render();return}
  if(a==='reload-ranks'){try{await loadRanks()}catch{}render();return}
  if(a==='rank-edit'){editRankModal(el.dataset.key);return}
  if(a==='rank-assign'){assignRankModal(el.dataset.user);return}
