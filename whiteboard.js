@@ -54,6 +54,7 @@ window.Whiteboard=(()=>{
    try{
     const result=shared||(local?{data:state.data.boards||[]}:await rpc('get_boards',{p_room:room,p_revision:revision}));
     if(!alive()||token!==serial||editing||s.dirty||gesture||placing||dialog.open)return;
+    if(catalog!==state.data?.items)refreshListPhotos();
     if(result.data){list=result.data;revision=result.revision}
     s.index={data:list,revision};
     sidebar();
@@ -235,9 +236,33 @@ window.Whiteboard=(()=>{
    return `<path data-id="${esc(i.id)}" d="M${u} ${v} C${mid} ${v} ${mid} ${n} ${m} ${n}" stroke="${color(i.color)}" stroke-width="${+i.width||4}" fill="none" marker-end="url(#wb-tip)"/>`;
   }
   let editing=null;
+  const itemKey=name=>name.trim().replace(/\s+/g,' ').toLowerCase();
+  let catalog,byName;
   function bodyText(i){
    if(!i.body)return '';
-   return i.kind==='List'?i.body.split('\n').map(t=>'? '+esc(t)).join('<br>'):esc(i.body);
+   if(i.kind!=='List')return esc(i.body);
+   if(!byName||catalog!==state.data?.items){
+    catalog=state.data?.items;
+    byName=new Map((catalog||[]).map(item=>[itemKey(item.name),item]));
+   }
+   return i.body.split('\n').map(line=>{
+    const name=itemKey(line);
+    if(!name)return '<div class="wb-list-row"></div>';
+    const item=byName.get(name),url=item&&imageUrl(item);
+    const photo=url?`<img src="${esc(url)}" alt="" draggable="false" loading="lazy" decoding="async">`:'';
+    return `<div class="wb-list-row"><span aria-hidden="true">${photo}&#10003;</span><div>${esc(line.trim())}</div></div>`;
+   }).join('');
+  }
+  world.addEventListener('error',e=>{
+   if(e.target.matches?.('.wb-list-row img'))e.target.remove();
+  },true);
+  function refreshListPhotos(){
+   for(const body of world.querySelectorAll('[data-body]')){
+    const item=get(body.closest('[data-id]').dataset.id);
+    if(item?.kind!=='List'||body===editing)continue;
+    const markup=bodyText(item);
+    if(body.innerHTML!==markup)body.innerHTML=markup;
+   }
   }
   function inlineEdit(i,body){
    if(editing===body)return;

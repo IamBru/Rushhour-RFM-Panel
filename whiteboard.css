@@ -87,3 +87,9 @@
 .wb-view[data-tool=Erase]:hover .wb-pointer{display:block;min-width:3px;min-height:3px;border:1px solid white;box-shadow:0 0 0 1px #151121;background:#fff2}
 .wb-view[data-tool=Place]:hover .wb-pointer{display:block;transform:none;border:2px dashed currentColor;border-radius:12px;background:#251b37bb;overflow:hidden;padding:8px}
 @media(max-width:800px){.wb-tools{gap:3px;padding:4px}.wb-tools button{padding:4px 6px}.wb-tools>div{padding:1px}}
+
+.wb-list-row{display:flex;align-items:center;gap:7px;min-height:24px}
+.wb-list-row>span{display:grid;place-items:center;flex:0 0 22px;color:var(--green);font-size:15px}
+.wb-list-row>span:has(img){font-size:0}
+.wb-list-row img{width:22px;height:22px;object-fit:contain}
+.wb-list-row>div{min-width:0}

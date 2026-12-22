@@ -7,7 +7,7 @@ function board(admin=true,initial){
  const events={};
  const nodes={},calls=[],timers=new Map();
  function node(name){return nodes[name]??={style:{},dataset:{},children:[],clientWidth:800,clientHeight:600,
-  querySelector:node,querySelectorAll:()=>[],classList:{add(){},toggle(){}},focus(){},remove(){},append(){},setAttribute(){},
+  addEventListener(){},querySelector:node,querySelectorAll:()=>[],classList:{add(){},toggle(){}},focus(){},remove(){},append(){},setAttribute(){},
   close(){this.open=false},showModal(){this.open=true},setPointerCapture(){},
   getBoundingClientRect:()=>({left:0,top:0,width:800,height:600})}}
  const ctx={window:{addEventListener(){}},document:{createElementNS:(_,key)=>node(key),createElement:node,querySelector:()=>null,addEventListener(k,fn){events[k]=fn}},
@@ -166,4 +166,17 @@ test('members cannot request board deletion and a rejected delete retains the bo
  await f.click('delete-board');f.submit();await tick();
  assert.equal(f.nodes.strong.textContent,'Example');assert.equal(f.nodes.section.inert,false);
  assert.match(f.nodes['.wb-foot span'].textContent,/Board changed/);
+});
+
+test('lists use exact catalog names ignoring case and spacing, falling back to checks',async()=>{
+ const f=board(false,[{id:'list',kind:'List',body:'  gas   MASK  \nGas\nArmor\n\nOther',x:0,y:0,w:200,h:200}]);
+ f.ctx.state.data={items:[{name:'Gas Mask',image_path:'mask.webp'},{name:'Armor'}]};
+ f.ctx.imageUrl=item=>item.image_path||'';
+ await tick();
+ const html=f.nodes['.wb-world'].innerHTML;
+ assert.equal(html.match(/<img /g).length,1);
+ assert.match(html,/mask.webp/);
+ assert.equal(html.match(/&#10003;/g).length,4);
+ assert.doesNotMatch(html,/\? Armor/);
+ assert.equal(f.calls.length,2);
 });
