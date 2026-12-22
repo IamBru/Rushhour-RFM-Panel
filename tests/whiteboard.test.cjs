@@ -25,7 +25,14 @@ function board(admin=true){
  const click=async w=>{nodes.section.onclick({target:{closest:()=>({dataset:{w}})}});await tick()};
  const submit=()=>nodes.form.onsubmit({preventDefault(){},target:{}});
  const pointer=(x=120,y=100)=>({clientX:x,clientY:y,button:0,pointerId:1,target:{dataset:{},closest:()=>null}});
- const place=()=>{nodes['.wb-view'].onpointerdown(pointer());submit()};
+ const place=()=>{
+  const view=nodes['.wb-view'];view.onpointerdown(pointer());
+  assert.equal(nodes.dialog.open,false);
+  const id=nodes['.wb-world'].innerHTML.match(/<article data-id="([^"]+)/)[1];
+  const body={replaceChildren(el){this.input=el}};
+  view.onpointerdown({...pointer(),preventDefault(){},target:{dataset:{},closest:k=>k==='[data-id]'?{dataset:{id}}:k==='[data-body]'?body:null}});
+  body.input.value='Sample';body.input.oninput();body.input.onblur();
+ };
  return {ctx,nodes,api,calls,click,submit,timers,place,pointer};
 }
 test('admin starts empty, autosaves a draft and publishes explicitly with version checks',async()=>{
@@ -92,4 +99,18 @@ test('adjustable pen and circular eraser split a long segment and undo in one st
  await f.api.flush();const parts=f.calls.at(-1).args.p_doc.items;
  assert.equal(parts.length,2);assert.equal(parts[0].width,10);assert.ok(parts[1].x-parts[0].x-parts[0].w>60);
  await f.click('Undo');await f.api.flush();assert.equal(f.calls.at(-1).args.p_doc.items.length,1);
+});
+
+test('editing card properties preserves inline text and only the header moves a group',async()=>{
+ const f=board();await tick();await f.click('new');f.submit();await tick();
+ await f.click('Group');f.submit();f.place();await f.click('Edit');
+ assert.doesNotMatch(f.nodes.dialog.innerHTML,/textarea/);f.submit();await f.api.flush();
+ const before=f.calls.at(-1).args.p_doc.items[0];
+ assert.equal(before.body,'Sample');
+ const view=f.nodes['.wb-view'];
+ const start={...f.pointer(),target:{dataset:{},closest:k=>k==='[data-id]'?{dataset:{id:before.id}}:k==='b'?{}:null}};
+ view.onpointerdown(start);view.onpointermove(f.pointer(184,132));view.onpointerup(f.pointer(184,132));
+ await f.api.flush();
+ const after=f.calls.at(-1).args.p_doc.items[0];
+ assert.equal(after.x,before.x+64);assert.equal(after.y,before.y+32);assert.equal(after.body,'Sample');
 });

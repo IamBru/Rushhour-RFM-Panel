@@ -49,11 +49,11 @@ window.Whiteboard=(()=>{
    if(s.dirty)q('.wb-main>header small').innerHTML=button('copyboard','Save a copy')+button('reload','Reload');
   }
   async function refresh(shared){
-   if(!alive()||s.dirty||pending||gesture||placing||loading||dialog.open)return;
+   if(editing||!alive()||s.dirty||pending||gesture||placing||loading||dialog.open)return;
    const token=++serial;
    try{
     const result=shared||(local?{data:state.data.boards||[]}:await rpc('get_boards',{p_room:room,p_revision:revision}));
-    if(!alive()||token!==serial||s.dirty||gesture||placing||dialog.open)return;
+    if(!alive()||token!==serial||editing||s.dirty||gesture||placing||dialog.open)return;
     if(result.data){list=result.data;revision=result.revision}
     s.index={data:list,revision};
     sidebar();
@@ -100,9 +100,9 @@ window.Whiteboard=(()=>{
    try{await pending}finally{pending=null}
   }
   function checkpoint(){history.push(clone(doc));if(history.length>40)history.shift();future=[]}
-  function changed(){
+  function changed(redraw=true){
    serial++;s.dirty=true;status('Unsaved');clearTimeout(s.timer);
-   s.timer=setTimeout(()=>save().catch(fail),1100);paint();
+   s.timer=setTimeout(()=>save().catch(fail),1100);if(redraw)paint();
   }
   function edit(fn){checkpoint();fn();changed()}
   function popup(title,html,accept,label='Done'){
@@ -121,12 +121,11 @@ window.Whiteboard=(()=>{
   function editCard(i,fresh=false){
    const palette=colors.map((c,n)=>`<label title="${['Purple','Mint','Gold','Pink','Blue','White'][n]}"><input type="radio" name="color" value="${c}" ${c===(i.color||ink)?'checked':''}><i style="background:${c}"></i></label>`).join('');
    popup(fresh?'New '+i.kind:'Edit '+i.kind,`<label>Title<input name="title" maxlength="100" autofocus value="${esc(i.title)}"></label>
-    <fieldset><legend>Card color</legend>${palette}</fieldset>
-    ${fresh?'':`<label>${i.kind==='List'?'List items, one per line':'Text'}<textarea name="body" maxlength="4000">${esc(i.body)}</textarea></label>`}`,f=>{
+    <fieldset><legend>Card color</legend>${palette}</fieldset>`,f=>{
      const fields={title:f.get('title').trim()||i.kind,color:color(f.get('color'))};
-     if(!fresh)return edit(()=>Object.assign(i,fields,{body:f.get('body')}));
+     if(!fresh)return edit(()=>Object.assign(i,fields));
      placing={...i,...fields};tool='Place';selected=source=null;paint();view.focus();
-     hint('Click to place ? Esc to cancel');
+     hint('Click to place - Esc to cancel');
     },fresh?'Choose position':'Save card');
   }
   function preview(i){
@@ -209,15 +208,41 @@ window.Whiteboard=(()=>{
    const [u,v]=edge(a,b),[m,n]=edge(b,a),mid=(u+m)/2;
    return `<path data-id="${esc(i.id)}" d="M${u} ${v} C${mid} ${v} ${mid} ${n} ${m} ${n}" stroke="${color(i.color)}" stroke-width="${+i.width||4}" fill="none" marker-end="url(#wb-tip)"/>`;
   }
+  let editing=null;
+  function bodyText(i){
+   if(!i.body)return '';
+   return i.kind==='List'?i.body.split('\n').map(t=>'? '+esc(t)).join('<br>'):esc(i.body);
+  }
+  function inlineEdit(i,body){
+   if(editing===body)return;
+   view.focus();
+   editing=body;selected=i.id;
+   for(const card of world.querySelectorAll('article'))card.classList.toggle('selected',card.dataset.id===selected);
+   tools();
+   const input=document.createElement('textarea');
+   input.value=i.body||'';input.maxLength=4000;
+   input.placeholder=i.image?'Add caption':i.kind==='List'?'One item per line':'Add notes';
+   input.setAttribute('aria-label',(i.title||i.kind)+' text');
+   let recorded=false;
+   input.oninput=()=>{
+    if(!recorded){checkpoint();recorded=true}
+    i.body=input.value;changed(false);
+   };
+   input.onblur=()=>{
+    editing=null;body.innerHTML=bodyText(i);
+   };
+   input.onkeydown=e=>{if(e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey))){e.stopPropagation();input.blur()}};
+   body.replaceChildren(input);input.focus({preventScroll:true});
+  }
   function card(i){
    if(i.kind==='Arrow')return '';
    const drawing=i.kind==='Pen',group=i.kind==='Group';
    const style=`left:${+i.x}px;top:${+i.y}px;width:${+i.w}px;height:${+i.h}px;--ink:${color(i.color)}`;
-   const text=i.kind==='List'?String(i.body).split('\n').map(t=>'☐ '+esc(t)).join('<br>'):esc(i.body);
-   return `<article data-id="${esc(i.id)}" style="${style}" class="${selected===i.id?'selected ':''}${drawing?'stroke':group?'frame':'card'}">
+   const text=bodyText(i);
+   return `<article data-id="${esc(i.id)}" style="${style}" class="${i.image?'with-photo ':''}${selected===i.id?'selected ':''}${drawing?'stroke':group?'frame':'card'}">
     ${drawing?`<svg width="100%" height="100%" viewBox="0 0 ${+i.w} ${+i.h}"><polyline points="${esc(i.points)}" stroke="${color(i.color)}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${+i.width}"/></svg>`:
-     `<b>${esc(i.title||i.kind)}</b>${i.image?`<div class="wb-photo"><img draggable="false" alt="Reference" data-image="${esc(i.image)}">${(i.pins||[]).map((p,n)=>`<button data-pin="${n}" title="${esc(p.text)}" style="left:${+p.x}%;top:${+p.y}%">${n+1}</button>`).join('')}</div>`:`<div class="wb-text">${text}</div>`}
-     ${admin&&selected===i.id?'<i class="wb-size"></i>':''}`}</article>`;
+     `<b>${esc(i.title||i.kind)}</b>${i.image?`<div class="wb-photo"><img draggable="false" alt="Reference" data-image="${esc(i.image)}">${(i.pins||[]).map((p,n)=>`<button data-pin="${n}" title="${esc(p.text)}" style="left:${+p.x}%;top:${+p.y}%">${n+1}</button>`).join('')}</div>`:''}<div class="wb-text" data-body>${text}</div>
+     ${admin?'<i class="wb-size"></i>':''}`}</article>`;
   }
   const pointer=q('.wb-pointer');
   function cursor(e){
@@ -364,13 +389,18 @@ window.Whiteboard=(()=>{
    const el=e.target.closest('[data-id]'),i=get(el?.dataset.id),p=point(e);
    if(admin&&placing&&e.button===0){
     const card=placing;placing=null;hint('');
-    const item=add(card.kind,{...card,x:round(p.x),y:round(p.y)});
-    editCard(item);return;
+    add(card.kind,{...card,x:round(p.x),y:round(p.y)});
+    return;
    }
    if(e.target.dataset.pin!==undefined&&i&&tool!=='Pen'){
     const pin=i.pins[+e.target.dataset.pin];
     if(admin&&tool==='Erase')edit(()=>i.pins.splice(+e.target.dataset.pin,1));
     else popup('Pin '+(+e.target.dataset.pin+1),`<p>${esc(pin.text)}</p>`);return;
+   }
+   if(admin&&tool==='Select'&&e.button===0&&i){
+    const body=e.target.closest('[data-body]');
+    if(body){if(editing!==body){e.preventDefault();inlineEdit(i,body)}return}
+    if(e.target.closest('.wb-photo')){view.focus();preview(i);return}
    }
    view.focus();
    let mode='pan';
@@ -385,7 +415,11 @@ window.Whiteboard=(()=>{
      const photo=e.target.closest('.wb-photo');if(!photo||!i)return;
      const r=photo.getBoundingClientRect(),px=(e.clientX-r.left)*100/r.width,py=(e.clientY-r.top)*100/r.height;
      popup('Image pin','<input required maxlength="300" name="text" placeholder="Pin note">',f=>edit(()=>(i.pins??=[]).push({x:px,y:py,text:f.get('text')})));return;
-    }else if(i&&i.kind!=='Arrow')mode=e.target.closest('.wb-size')?'resize':'move';
+    }else if(i&&i.kind!=='Arrow'){
+     if(e.target.closest('.wb-size'))mode='resize';
+     else if(e.target.closest('b')||i.kind==='Pen')mode='move';
+     else {selected=i.id;paint();return}
+    }
    }
    gesture={mode,p,i,cx:e.clientX,cy:e.clientY,x,y,orig:i&&{...i},points:[p],pid:e.pointerId};
    view.setPointerCapture(e.pointerId);
@@ -453,8 +487,8 @@ window.Whiteboard=(()=>{
     if(i&&!['Arrow','Pen'].includes(i.kind)&&(!admin||tool==='Select'&&again))admin?editCard(i):preview(i);
    }
   };
-  view.ondblclick=e=>{const i=get(e.target.closest('[data-id]')?.dataset.id);if(admin&&i&&tool==='Select'&&!dialog.open&&!['Arrow','Pen'].includes(i.kind))editCard(i)};
-  view.onwheel=e=>{e.preventDefault();scale(e.deltaY>0?.9:1/.9)};
+  view.ondblclick=e=>{const i=get(e.target.closest('[data-id]')?.dataset.id);if(admin&&i&&e.target.closest('b')&&tool==='Select'&&!dialog.open&&!['Arrow','Pen'].includes(i.kind))editCard(i)};
+  view.onwheel=e=>{if(e.target.closest('textarea'))return;e.preventDefault();scale(e.deltaY>0?.9:1/.9)};
   view.ondragover=e=>e.preventDefault();
   view.ondrop=e=>{e.preventDefault();e.stopPropagation();if(admin&&doc&&!placing)upload(e.dataTransfer.files[0],point(e)).catch(fail)};
   root.onkeydown=e=>{
