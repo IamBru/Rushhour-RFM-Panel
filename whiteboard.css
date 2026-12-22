@@ -41,3 +41,35 @@
 .wb dialog img,.wb dialog input,.wb dialog textarea{width:100%;min-width:0}
 .wb textarea{min-height:180px}
 @media(max-width:800px){.wb{height:82vh;min-height:560px;position:relative}.wb aside{position:absolute;inset:55px auto 0 0;width:150px;z-index:6}.wb-map{width:108px;height:63px}.wb header,.wb-tools{padding:5px;gap:4px}.wb header button,.wb-tools button{font-size:12px;padding:5px}.wb input[type=search]{width:105px}.wb-foot span{max-height:44px;overflow:auto;overscroll-behavior:contain}}
+
+/* Compact tool groups and contextual controls */
+.wb-tools{gap:6px;padding:8px;background:#171225;border-block:1px solid var(--stroke)}
+.wb-tools>div{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:3px;background:#100d1b;border:1px solid #372c4b;border-radius:11px}
+.wb-tools button{background:transparent;border-color:transparent;color:#d9cbea;font-weight:600}
+.wb-tools button.chosen{background:#7346c9;color:white}
+.wb-tools [data-w=Delete]{color:#ffacbc}
+.wb-tools label{display:flex;align-items:center;gap:7px;font-size:12px;padding:0 8px}
+.wb-tools input[type=range]{width:105px;padding:0;accent-color:#be94ff}
+.wb-tools label span{min-width:42px;font-variant-numeric:tabular-nums}
+.wb .card{border-top-width:5px}
+.wb .card b{background:linear-gradient(105deg,color-mix(in srgb,var(--ink) 16%,#211932),#211932)}
+.wb dialog:has(fieldset){width:min(460px,92vw);padding:20px}
+.wb dialog label{color:#cebfe5;font-size:13px}
+.wb dialog label input,.wb dialog textarea{margin-top:6px}
+.wb dialog fieldset{border:0;padding:0;margin:0;display:flex;gap:10px}
+.wb dialog legend{font-size:13px;color:#cebfe5;margin-bottom:8px}
+.wb dialog fieldset label{position:relative;cursor:pointer}
+.wb dialog fieldset input{position:absolute;opacity:0;inset:0;cursor:pointer;margin:0}
+.wb dialog fieldset i{display:block;width:26px;height:26px;border-radius:50%;border:3px solid #1a1429}
+.wb dialog fieldset input:checked+i{outline:2px solid white}
+.wb dialog fieldset input:focus-visible+i{outline:3px solid #bc91ff}
+.wb-pointer{display:none;position:absolute;pointer-events:none;z-index:7;transform:translate(-50%,-50%);border-radius:50%}
+.wb-view[data-tool=Pen]{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath fill='%239968ed' stroke='white' stroke-width='1.6' d='M2 26L4 19L20 3Q22 1 25 4Q27 6 25 8L9 24Z M17 6L22 11 M4 19L9 24'/%3E%3C/svg%3E") 2 26,crosshair}
+.wb-view[data-tool=Erase]{cursor:none}
+.wb-view:is([data-tool=Arrow],[data-tool=Pin],[data-tool=Place]){cursor:crosshair}
+.wb-view[data-tool=Pan]:active{cursor:grabbing}
+.wb-view[data-tool]:not([data-tool=Select]) *{cursor:inherit}
+.wb-view[data-tool=Pen]:hover .wb-pointer{display:block;background:currentColor;box-shadow:0 0 0 1px #0009}
+.wb-view[data-tool=Erase]:hover .wb-pointer{display:block;min-width:3px;min-height:3px;border:1px solid white;box-shadow:0 0 0 1px #151121;background:#fff2}
+.wb-view[data-tool=Place]:hover .wb-pointer{display:block;transform:none;border:2px dashed currentColor;border-radius:12px;background:#251b37bb;overflow:hidden;padding:8px}
+@media(max-width:800px){.wb-tools{gap:3px;padding:4px}.wb-tools button{padding:4px 6px}.wb-tools>div{padding:1px}}
