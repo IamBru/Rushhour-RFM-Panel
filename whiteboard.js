@@ -26,7 +26,7 @@ window.Whiteboard=(()=>{
   root.innerHTML=`<aside></aside><div class="wb-main"><header>${button('sidebar','☰','Toggle boards')}<strong></strong>
    <small></small><input type="search" placeholder="Search board" aria-label="Search board">
    ${button('find','Find') }${button('full','⛶','Fullscreen')}
-   ${admin?button('rename','Rename')+button('save','Save')+button('publish','Publish'):''}</header>
+   ${admin?button('rename','Rename')+button('delete-board','Delete board')+button('save','Save')+button('publish','Publish'):''}</header>
    <div class="wb-view" tabindex="0"><div class="wb-world"></div><div class="wb-pointer"></div></div>
    <div class="wb-tools"></div><div class="wb-foot"><span></span><div>
    ${button('out','−','Zoom out')}<output></output>${button('in','+','Zoom in')}${button('fit','Fit')}${button('map','Map')}</div></div>
@@ -41,7 +41,7 @@ window.Whiteboard=(()=>{
    q('aside').innerHTML=(admin?button('new','＋ New board'):'')+list.map(b=>button('open/'+b.id,esc(b.title)+(admin&&b.version!==b.published?' <small>Draft</small>':''),b.title)).join('');
    for(const el of root.querySelectorAll('aside button'))el.classList.toggle('chosen',el.dataset.w==='open/'+id);
    q('strong').textContent=doc?.title||'Whiteboard';
-   for(const el of root.querySelectorAll('header [data-w="rename"],header [data-w="publish"],header [data-w="save"]'))el.hidden=!doc;
+   for(const el of root.querySelectorAll('header [data-w="delete-board"],header [data-w="rename"],header [data-w="publish"],header [data-w="save"]'))el.hidden=!doc;
   }
   function fail(e){
    if(!alive())return;
@@ -110,6 +110,38 @@ window.Whiteboard=(()=>{
    dialog.querySelector('form').onsubmit=e=>{e.preventDefault();if(accept)accept(new FormData(e.target));dialog.close()};
    dialog.showModal();
   }
+  async function confirmBoardDeletion(){
+   const target=doc;
+   await save();
+   if(!alive()||!admin||!id||doc!==target||s.dirty||loading||dialog.open)return;
+   const key=id,expected=version;
+   dialog.innerHTML=`<form><header><strong>Delete board?</strong></header>
+    <p>Permanently delete <b>${esc(doc.title)}</b>, including its draft and any published version? This cannot be undone in the panel.</p>
+    <div class="flex">${button('close','Cancel')}<button type="submit" class="btn danger">Delete board</button></div></form>`;
+   dialog.querySelector('form').onsubmit=async e=>{
+    e.preventDefault();
+    if(!alive()||!dialog.open||loading||id!==key||version!==expected||s.dirty)return;
+    loading=++serial;
+    dialog.close();root.inert=true;
+    try{
+     const remaining=list.filter(b=>b.id!==key);
+     if(local){
+      const previous=state.data.boards;
+      state.data.boards=remaining;
+      try{localSave()}catch(err){state.data.boards=previous;throw err}
+     }else await rpc('delete_board',{p_room:room,p_id:key,p_version:expected});
+     if(!alive())return;
+     clearTimeout(s.timer);list=remaining;revision=null;s.index=null;
+     doc=id=version=selected=source=placing=null;history=[];future=[];tool='Select';
+     if(clipboard?.board===key)clipboard=null;
+     sidebar();paint();status('');hint('Board deleted');
+     if(list.length)await open(list[0].id);
+    }catch(err){fail(err)}
+    finally{loading=0;root.inert=false}
+   };
+   dialog.showModal();
+   dialog.querySelector('[data-w="close"]').focus();
+  }
   function titleForm(fresh){
    popup(fresh?'New board':'Rename board',`<input name="title" required maxlength="80" placeholder="Board name" value="${fresh?'':esc(doc.title)}">`,f=>{
     const title=f.get('title').trim();if(!title)return;
@@ -164,10 +196,10 @@ window.Whiteboard=(()=>{
    }
    img.close();
    if(data.length>240000||!data.startsWith('data:image/webp'))throw Error('Image too large');
-   if(!alive()||target!==doc)return;
+   if(!alive()||target!==doc||loading||dialog.open)return;
    const key=local?uid():await rpc('add_board_image',{p_room:room,p_payload:data});
    if(local)(state.data.boardImages??={})[key]=data;
-   if(!alive()||target!==doc)return;
+   if(!alive()||target!==doc||loading||dialog.open)return;
    s.images.set(key,data);add('Image',{image:key,w:320,h:Math.round(320*c.height/c.width)+40,...pos});
   }
   function bounds(){
@@ -390,6 +422,7 @@ window.Whiteboard=(()=>{
    if(a==='copyboard')return save(false,true);
    if(a==='save'||a==='publish')return save(a==='publish');
    if(a==='rename')return titleForm(false);
+   if(a==='delete-board')return confirmBoardDeletion();
    if(a==='Copy'&&i){copyCard(i);view.focus();return hint('Copied')}
    if(a==='Paste')return duplicate();
    if(a==='Image')return q('input[type=file]').click();
@@ -519,7 +552,7 @@ window.Whiteboard=(()=>{
   view.ondrop=e=>{e.preventDefault();e.stopPropagation();if(admin&&doc&&!placing)upload(e.dataTransfer.files[0],point(e)).catch(fail)};
   root.onkeydown=e=>{
    if(e.key==='Escape'&&!dialog.open){if(placing)return action('Cancel');root.classList.remove('wide')}
-   if(!admin||!doc||gesture||placing||dialog.open||e.target.matches('input,textarea'))return;
+   if(!admin||!doc||loading||gesture||placing||dialog.open||e.target.matches('input,textarea'))return;
    const k=e.key.toLowerCase(),i=get(selected);
 
    if(!e.ctrlKey&&!e.metaKey)return;
@@ -537,7 +570,7 @@ window.Whiteboard=(()=>{
    }
   };
   s.paste=e=>{
-   if(!admin||!doc||gesture||placing||dialog.open||e.target.matches('input,textarea')||document.querySelector('#modal-root .modal'))return;
+   if(!admin||!doc||loading||gesture||placing||dialog.open||e.target.matches('input,textarea')||document.querySelector('#modal-root .modal'))return;
    const file=e.clipboardData.files[0];
    if(file)upload(file).catch(fail);else duplicate();
   };

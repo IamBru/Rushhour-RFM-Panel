@@ -61,7 +61,7 @@
 .wb-tools>div{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:3px;background:#100d1b;border:1px solid #372c4b;border-radius:11px}
 .wb-tools button{background:transparent;border-color:transparent;color:#d9cbea;font-weight:600}
 .wb-tools button.chosen{background:#7346c9;color:white}
-.wb-tools [data-w=Delete]{color:#ffacbc}
+.wb [data-w=delete-board],.wb-tools [data-w=Delete]{color:#ffacbc}
 .wb-tools label{display:flex;align-items:center;gap:7px;font-size:12px;padding:0 8px}
 .wb-tools input[type=range]{width:105px;padding:0;accent-color:#be94ff}
 .wb-tools label span{min-width:42px;font-variant-numeric:tabular-nums}

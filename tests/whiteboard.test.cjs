@@ -147,3 +147,23 @@ test('Delete works after placement and ignores text editing and repeated keypres
  await f.api.flush();assert.equal(f.calls.at(-1).args.p_doc.items.length,1);
  f.events.keydown(key);await f.api.flush();assert.equal(f.calls.at(-1).args.p_doc.items.length,0);
 });
+
+test('deleting a board requires confirmation, checks version and clears the last board',async()=>{
+ const f=board(true,[]);await tick();
+ await f.click('delete-board');assert.match(f.nodes.dialog.innerHTML,/Example/);
+ await f.click('close');assert.equal(f.calls.length,2);
+ await f.click('delete-board');f.submit();await tick();
+ assert.equal(f.calls.at(-1).name,'delete_board');
+ assert.deepEqual({...f.calls.at(-1).args},{p_room:'r',p_id:'a',p_version:2});
+ assert.equal(f.nodes.strong.textContent,'Whiteboard');
+ assert.equal(f.nodes['.wb-tools'].hidden,true);
+});
+test('members cannot request board deletion and a rejected delete retains the board',async()=>{
+ const member=board(false);await tick();await member.click('delete-board');
+ assert.doesNotMatch(member.nodes.section.innerHTML,/delete-board/);
+ assert.equal(member.calls.length,2);
+ const f=board(true,[]);await tick();f.ctx.rpc=async()=>{throw Error('Board changed')};
+ await f.click('delete-board');f.submit();await tick();
+ assert.equal(f.nodes.strong.textContent,'Example');assert.equal(f.nodes.section.inert,false);
+ assert.match(f.nodes['.wb-foot span'].textContent,/Board changed/);
+});
