@@ -170,6 +170,7 @@ window.Whiteboard=(()=>{
   const requests=new Map();
   function loadImage(el){
    const key=el.dataset.image;
+   if(!key)return;
    if(!requests.has(key))requests.set(key,image(key).finally(()=>requests.delete(key)));
    requests.get(key).then(url=>el.src=url).catch(e=>{el.alt='Image unavailable';fail(e)});
   }
@@ -379,12 +380,21 @@ window.Whiteboard=(()=>{
   function paint(){
    tools();
    world.innerHTML=`<svg class="wb-lines"><defs><marker id="wb-tip" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#bc97ff"/></marker></defs>${items().filter(i=>i.kind==='Arrow').map(line).join('')}</svg>`+items().map(card).join('');
-   world.querySelectorAll('img').forEach(loadImage);
+   world.querySelectorAll('img[data-image]').forEach(loadImage);
    view.dataset.empty=!doc?(admin?'Create a board to get started':'No published boards yet'):!items().length?(admin?'Add a note or drop an image here':'Empty board'):'';
    transform();
   }
-  function remove(key){edit(()=>{doc.items=items().filter(i=>![i.id,i.from,i.to,i.anchor].includes(key));selected=null})}
-  // Use the same containment rule for a group drag and a group copy.
+  function remove(key){
+   const target=get(key);
+   if(!target)return;
+   const ids=new Set([key]);
+   if(target.kind==='Group')for(const child of contents(target))ids.add(child.id);
+   edit(()=>{
+    doc.items=items().filter(i=>![i.id,i.from,i.to,i.anchor].some(id=>ids.has(id)));
+    selected=source=null;
+   });
+  }
+  // Drag, copy and delete use the same group boundaries.
   function contents(frame){
    const children=boxes().filter(t=>t.id!==frame.id&&t.x>=frame.x&&t.y>=frame.y&&
     t.x+t.w<=frame.x+frame.w&&t.y+t.h<=frame.y+frame.h);

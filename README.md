@@ -364,7 +364,8 @@ visible to members. If another admin saved first, save a separate copy or reload
 Members can pan, zoom, search and read cards directly on the canvas.
 Groups have only a title and color. Copying a group includes fully enclosed
 cards, attached drawings and internal connections. Delete removes the selected
-object. Deleting a group removes its frame and leaves the contents in place.
+object. Deleting a group removes the frame, fully enclosed objects, attached drawings
+and connected arrows. One Undo restores the entire deletion.
 
 Only the active Whiteboard tab checks board revisions. The selected document
 loads when its version changes. Images are WebP, cached in memory and held

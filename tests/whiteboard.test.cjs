@@ -172,6 +172,7 @@ test('lists use exact catalog names ignoring case and spacing, falling back to c
  const f=board(false,[{id:'list',kind:'List',body:'  gas   MASK  \nGas\nArmor\n\nOther',x:0,y:0,w:200,h:200}]);
  f.ctx.state.data={items:[{name:'Gas Mask',image_path:'mask.webp'},{name:'Armor'}]};
  f.ctx.imageUrl=item=>item.image_path||'';
+ f.nodes['.wb-world'].querySelectorAll=selector=>selector==='img'?[{dataset:{}}]:[];
  await tick();
  const html=f.nodes['.wb-world'].innerHTML;
  assert.equal(html.match(/<img /g).length,1);
@@ -179,4 +180,35 @@ test('lists use exact catalog names ignoring case and spacing, falling back to c
  assert.equal(html.match(/&#10003;/g).length,4);
  assert.doesNotMatch(html,/\? Armor/);
  assert.equal(f.calls.length,2);
+});
+
+test('group deletion removes enclosed objects, attached ink and links, and undo restores them',async()=>{
+ const rows=[
+  {id:'g',kind:'Group',x:0,y:0,w:400,h:300},
+  {id:'nested',kind:'Group',x:20,y:50,w:300,h:200},
+  {id:'photo',kind:'Image',x:50,y:100,w:150,h:100,image:'shared'},
+  {id:'ink',kind:'Pen',x:180,y:100,w:250,h:10,anchor:'photo',points:'0,0 250,10'},
+  {id:'partial',kind:'Image',x:380,y:50,w:150,h:100,image:'shared'},
+  {id:'link',kind:'Arrow',from:'photo',to:'partial'}
+ ];
+ const f=board(true,rows);await tick();
+ const e=f.pointer();e.target.closest=k=>k==='[data-id]'?{dataset:{id:'g'}}:null;
+ f.nodes['.wb-view'].onpointerdown(e);
+ await f.click('Delete');await f.api.flush();
+ assert.deepEqual(structuredClone(f.calls.at(-1).args.p_doc.items),[rows[4]]);
+ await f.click('Undo');await f.api.flush();
+ assert.deepEqual(structuredClone(f.calls.at(-1).args.p_doc.items),rows);
+});
+test('only uploaded images with an ID request board image data',async()=>{
+ const f=board(false,[{id:'pic',kind:'Image',image:'abc',x:0,y:0,w:200,h:100}]);
+ const photo={dataset:{image:'abc'}};
+ f.nodes['.wb-world'].querySelectorAll=k=>k==='img[data-image]'?[photo,{dataset:{image:''}}]:[];
+ const rpc=f.ctx.rpc;
+ f.ctx.rpc=async(name,args)=>{
+  if(name==='get_board_image'){f.calls.push({name,args});return 'data:image/webp;base64,UklGRabc'}
+  return rpc(name,args);
+ };
+ await tick();
+ assert.deepEqual(f.calls.filter(c=>c.name==='get_board_image').map(c=>c.args.p_image),['abc']);
+ assert.match(photo.src,/webp/);
 });
